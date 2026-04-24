@@ -30,15 +30,18 @@ class LangSmithSTTSpanProcessor(SpanProcessor):
         self.conversation_recorders = {}  # conversation_id -> AudioRecorder instance
         self.turn_recordings = {}  # conversation_id -> {turn_number: {user: path, ai: path}}
         self.turn_audio_recorders = {}  # conversation_id -> TurnAudioRecorder instance
+        self.conversation_methods = {}  # conversation_id -> method name ("classic" | "realtime")
 
     def on_start(self, span: ReadableSpan, parent_context=None) -> None:
         pass
     
-    def register_recording(self, conversation_id: str, recording_path: str, audio_recorder=None):
+    def register_recording(self, conversation_id: str, recording_path: str, audio_recorder=None, method: str = None):
         """Register a recording path and optional audio recorder for a conversation to attach to the root span."""
         self.conversation_recordings[conversation_id] = recording_path
         if audio_recorder:
             self.conversation_recorders[conversation_id] = audio_recorder
+        if method:
+            self.conversation_methods[conversation_id] = method
 
     def register_turn_audio_recorder(self, conversation_id: str, turn_audio_recorder):
         """
@@ -72,6 +75,14 @@ class LangSmithSTTSpanProcessor(SpanProcessor):
         # Track each conversation as a thread in LangSmith
         trace_id = format(span.context.trace_id, '032x')
         span._attributes["langsmith.metadata.thread_id"] = trace_id
+
+        # Tag every span with which pipeline method produced it
+        conversation_id_for_method = (
+            span.attributes.get("conversation.id")
+            or self.trace_to_conversation_id.get(trace_id)
+        )
+        if conversation_id_for_method and conversation_id_for_method in self.conversation_methods:
+            span._attributes["langsmith.metadata.method"] = self.conversation_methods[conversation_id_for_method]
 
         # Link all spans to their conversation for proper grouping in LangSmith
         if trace_id in self.trace_to_conversation_id:
@@ -120,7 +131,34 @@ class LangSmithSTTSpanProcessor(SpanProcessor):
                 {"role": "user", "content": text}
             ])
             self._set_completion_attributes(span, [{"role": "assistant", "content": f"Generated audio for: {text}"}])
-        
+
+        # Realtime S2S input: context messages sent to the OpenAI Realtime API
+        elif span.name == "llm_request":
+            span._attributes["langsmith.span.kind"] = "llm"
+            input_json = span.attributes.get("input", "[]")
+            messages = []
+            try:
+                messages = json.loads(input_json)
+                self._set_prompt_attributes(span, messages)
+            except (json.JSONDecodeError, TypeError):
+                pass
+            parent_span_id = format(span.parent.span_id, '016x') if span.parent else None
+            self._track_messages(self.conversation_messages, trace_id, messages, "")
+            if parent_span_id:
+                self._track_messages(self.turn_messages, parent_span_id, messages, "")
+
+        # Realtime S2S output: assistant audio transcript from the Realtime API
+        elif span.name == "llm_response":
+            span._attributes["langsmith.span.kind"] = "llm"
+            transcript = span.attributes.get("transcript", "")
+            if transcript:
+                self._set_completion_attributes(span, [{"role": "assistant", "content": transcript}])
+            parent_span_id = format(span.parent.span_id, '016x') if span.parent else None
+            if transcript:
+                self._track_messages(self.conversation_messages, trace_id, [], transcript)
+                if parent_span_id:
+                    self._track_messages(self.turn_messages, parent_span_id, [], transcript)
+
         # Turn span: represents a single user-assistant interaction
         elif span.name == "turn":
             turn_number = span.attributes.get("turn.number", 0)
@@ -281,6 +319,8 @@ class LangSmithSTTSpanProcessor(SpanProcessor):
                 del self.turn_recordings[conversation_id]
             if conversation_id in self.turn_audio_recorders:
                 del self.turn_audio_recorders[conversation_id]
+            if conversation_id in self.conversation_methods:
+                del self.conversation_methods[conversation_id]
     
     def _set_prompt_attributes(self, span: ReadableSpan, messages: list, start_idx: int = 0):
         """Set gen_ai.prompt.* attributes from a list of messages."""
