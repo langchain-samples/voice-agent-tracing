@@ -1,16 +1,14 @@
 [project]
-name = "audio"
+name = "voice-agents-tracing"
 version = "0.1.0"
-description = "Add your description here"
+description = "Voice agent tracing demo with Pipecat and LangSmith"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
-    "pipecat-ai>=0.0.95",
+    "pipecat-ai[local,whisper,openai]>=0.0.95",
     "python-dotenv",
     "openai",
-    "livekit-agents[silero,turn-detector]~=1.2",
-    "livekit-plugins-noise-cancellation~=0.2",
+    "langsmith",
+    "scipy",
+    "jupyter",
 ]
-
-[tool.setuptools]
-py_modules = ["main", "local_whisper_test"]
