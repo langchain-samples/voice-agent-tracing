@@ -106,12 +106,16 @@ async def main():
     llm = OpenAILLMService(model="gpt-4o-mini")
     tts = OpenAITTSService(voice="alloy")
 
+    # Load system prompt from file so it can be edited without touching this script
+    system_prompt_path = Path(__file__).parent / "system_prompt.txt"
+    system_prompt = system_prompt_path.read_text().strip()
+
     # Define the system prompt and conversation context
     context = OpenAILLMContext(
         messages=[
             {
                 "role": "system",
-                "content": """You are an expert French tutor coach. Your role is to help students learn and practice French by having natural conversations in French with students at their level. Assume the user is a beginner and start simple. Keep your responses short, let the user guide the conversation. Assume the user is speaking in french and if you cant understand then ask them to speak louder and slower."""
+                "content": system_prompt,
             }
         ]
     )

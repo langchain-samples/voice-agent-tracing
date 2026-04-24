@@ -187,11 +187,11 @@ class TurnAudioRecorder(FrameProcessor):
                 # Enforce buffer limit to prevent memory leak on very long turns
                 if len(self._current_user_frames) < self.MAX_BUFFER_FRAMES:
                     self._current_user_frames.append((frame.audio, frame_sample_rate))
-                elif len(self._current_user_frames) == self.MAX_BUFFER_FRAMES:
-                    logger.warning(
-                        f"User audio buffer limit reached for turn {self._current_turn_number}. "
-                        f"Dropping additional frames to prevent memory leak."
-                    )
+                    if len(self._current_user_frames) == self.MAX_BUFFER_FRAMES:
+                        logger.warning(
+                            f"User audio buffer limit reached for turn {self._current_turn_number}. "
+                            f"Dropping additional frames to prevent memory leak."
+                        )
 
             elif isinstance(frame, (OutputAudioRawFrame, TTSAudioRawFrame)):
                 # AI/TTS audio output
@@ -201,11 +201,11 @@ class TurnAudioRecorder(FrameProcessor):
                 # Enforce buffer limit to prevent memory leak on very long turns
                 if len(self._current_ai_frames) < self.MAX_BUFFER_FRAMES:
                     self._current_ai_frames.append((frame.audio, frame_sample_rate))
-                elif len(self._current_ai_frames) == self.MAX_BUFFER_FRAMES:
-                    logger.warning(
-                        f"AI audio buffer limit reached for turn {self._current_turn_number}. "
-                        f"Dropping additional frames to prevent memory leak."
-                    )
+                    if len(self._current_ai_frames) == self.MAX_BUFFER_FRAMES:
+                        logger.warning(
+                            f"AI audio buffer limit reached for turn {self._current_turn_number}. "
+                            f"Dropping additional frames to prevent memory leak."
+                        )
 
         await self.push_frame(frame, direction)
 
