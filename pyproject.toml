@@ -11,4 +11,5 @@ dependencies = [
     "langsmith",
     "scipy",
     "jupyter",
+    "openevals>=0.2.0",
 ]
