@@ -72,6 +72,15 @@ class LangSmithSTTSpanProcessor(SpanProcessor):
         Enriches spans with LangSmith-compatible attributes before they're exported.
         Maps Pipecat span types (stt, llm, tts, turn, conversation) to LangSmith's expected format.
         """
+        try:
+            self._on_end_impl(span)
+        except Exception as e:
+            logger.warning(f"LangSmithSTTSpanProcessor.on_end error for span '{span.name}': {e}")
+
+    def _on_end_impl(self, span: ReadableSpan) -> None:
+        if span._attributes is None:
+            return
+
         # Track each conversation as a thread in LangSmith
         trace_id = format(span.context.trace_id, '032x')
         span._attributes["langsmith.metadata.thread_id"] = trace_id
@@ -96,6 +105,11 @@ class LangSmithSTTSpanProcessor(SpanProcessor):
             span._attributes["langsmith.span.kind"] = "llm"
             self._set_prompt_attributes(span, [{"role": "user", "content": "audio_segment"}])
             self._set_completion_attributes(span, [{"role": "assistant", "content": transcript}])
+            parent_span_id = format(span.parent.span_id, '016x') if span.parent else None
+            if transcript:
+                self._track_messages(self.conversation_messages, trace_id, [{"role": "user", "content": transcript}], "")
+                if parent_span_id:
+                    self._track_messages(self.turn_messages, parent_span_id, [{"role": "user", "content": transcript}], "")
         
         # LLM span: conversation messages -> AI response
         elif span.name == "llm":
@@ -135,7 +149,7 @@ class LangSmithSTTSpanProcessor(SpanProcessor):
         # Realtime S2S input: context messages sent to the OpenAI Realtime API
         elif span.name == "llm_request":
             span._attributes["langsmith.span.kind"] = "llm"
-            input_json = span.attributes.get("input", "[]")
+            input_json = span.attributes.get("context_messages", "[]")
             messages = []
             try:
                 messages = json.loads(input_json)
@@ -150,7 +164,7 @@ class LangSmithSTTSpanProcessor(SpanProcessor):
         # Realtime S2S output: assistant audio transcript from the Realtime API
         elif span.name == "llm_response":
             span._attributes["langsmith.span.kind"] = "llm"
-            transcript = span.attributes.get("transcript", "")
+            transcript = span.attributes.get("output", "")
             if transcript:
                 self._set_completion_attributes(span, [{"role": "assistant", "content": transcript}])
             parent_span_id = format(span.parent.span_id, '016x') if span.parent else None
@@ -346,19 +360,20 @@ class LangSmithSTTSpanProcessor(SpanProcessor):
         Returns: (system_msg, first_user_msg, remaining_msgs)
         """
         system_msg = None
-        first_user_msg = None
-        remaining_msgs = []
-        first_user_found = False
+        user_msgs = []
+        assistant_msgs = []
 
         for msg in messages:
             role = msg.get("role", "")
             if role == "system" and system_msg is None:
                 system_msg = msg
-            elif role == "user" and not first_user_found:
-                first_user_msg = msg
-                first_user_found = True
-            elif first_user_found:
-                remaining_msgs.append(msg)
+            elif role == "user":
+                user_msgs.append(msg)
+            elif role == "assistant":
+                assistant_msgs.append(msg)
+
+        first_user_msg = user_msgs[0] if user_msgs else None
+        remaining_msgs = user_msgs[1:] + assistant_msgs
 
         return (system_msg, first_user_msg, remaining_msgs)
     
