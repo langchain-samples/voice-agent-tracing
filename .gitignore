@@ -57,12 +57,13 @@ pipecat/recordings/
 !README.md
 !.gitignore
 !requirements.txt
+!uv.lock
+!pyproject.toml
 
 # Ignore test directories
 pipecat-test/recordings/
 
 # Lock files (optional - uncomment if you want to ignore)
-uv.lock
 poetry.lock
 Pipfile.lock
 
