@@ -47,6 +47,7 @@ env/
 *.mp3
 *.ogg
 *.flac
+pipecat/recordings/
 
 # Project-specific: ignore everything except pipecat-test/ and livekit-test/
 # Ignore root-level files
