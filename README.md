@@ -58,8 +58,7 @@ voice-agents-tracing/
 │   ├── langsmith_processor.py       # Custom OTEL span processor
 │   ├── audio_recorder.py            # Full conversation audio capture
 │   ├── turn_audio_recorder.py       # Per-turn audio capture
-│   ├── create_align_eval_dataset.py # Helper for uploading recordings to a LangSmith dataset
-│   └── recordings/                  # Saved WAV files
+│   └── recordings/                  # Saved WAV files (gitignored, created on first run)
 ├── pyproject.toml
 ├── requirements.txt
 └── uv.lock
